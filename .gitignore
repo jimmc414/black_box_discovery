@@ -20,8 +20,16 @@ wheels/
 .installed.cfg
 *.egg
 
-# Virtual environments
+# Environment and secrets
 .env
+.env.*
+*.local
+
+# Claude Code session files
+resume_prompt.md
+checkpoint.md
+
+# Virtual environments
 .venv
 env/
 venv/
