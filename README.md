@@ -1,148 +1,178 @@
-# Black Box Discovery Framework
+# Black Box Discovery
 
-A systematic reverse-engineering framework for legacy systems. Extract behavior from systems you can't see inside.
+Reverse-engineer legacy systems through controlled database experimentation.
 
-## Overview
+## Problem
 
-When you need to replicate a legacy system but have:
-- ✗ No source code
-- ✗ No documentation
-- ✗ No original developers
-- ✓ Full database access
-- ✓ Ability to trigger operations
+You need to replicate a legacy system. You have read access to the production database and a sandbox environment, but no source code, no documentation, and no one who remembers how it works.
 
-This framework provides a methodical approach to discover, document, and validate system behavior through controlled experimentation.
+The traditional approach—read the code, understand the logic, reimplement—is unavailable. You need a different method.
+
+## Approach
+
+Treat the system as a black box. Instead of reading code, run experiments:
+
+1. Capture database state
+2. Trigger an operation
+3. Capture database state again
+4. Diff the states
+
+The diff reveals exactly what the operation did—every table touched, every column modified, every side effect. Repeat systematically across all operations, input variations, and edge cases until the behavior is fully mapped.
+
+This is the SAD loop: **S**napshot, **A**ction, **D**iff.
 
 ## Installation
 
+Requires Python 3.9+.
+
 ```bash
-# Basic installation
 pip install -e .
-
-# With PostgreSQL support
-pip install -e ".[postgres]"
-
-# With all extras
-pip install -e ".[all]"
 ```
 
-## Quick Start
-
-### 1. Initialize Exploration
+Optional database drivers:
 
 ```bash
-blackbox init ./my-project --name "Legacy System" --database sqlite --connection ./legacy.db
+pip install -e ".[postgres]"   # PostgreSQL
+pip install -e ".[mysql]"      # MySQL
+pip install -e ".[all]"        # Everything
 ```
 
-This creates the exploration directory structure:
+## Usage
 
-```
-my-project/
-└── blackbox-exploration/
-    ├── .blackbox/           # Configuration
-    ├── experiments/         # Experiment logs
-    ├── schema/              # Schema documentation
-    ├── operations/          # Behavioral specifications
-    └── validation/          # Test cases
+Initialize an exploration:
+
+```bash
+blackbox init ./target --name "Legacy System" --database sqlite --connection ./legacy.db
 ```
 
-### 2. Capture Baseline
+Capture a baseline snapshot:
 
 ```bash
 blackbox snapshot capture --name baseline
 ```
 
-### 3. Explore with Claude Code
+After executing an operation in the system:
 
-Use the integrated Claude Code commands:
-
-```
-/blackbox-explore     # Start exploration session
-/schema-extract       # Extract database schema
-/investigate-operation "Create Invoice"  # Map operation behavior
+```bash
+blackbox snapshot capture --name after_operation
+blackbox snapshot diff baseline after_operation
 ```
 
-## Core Methodology: SAD Loop
+The diff output shows every change: inserts, updates, deletes, by table and column.
 
-**S**napshot → **A**ction → **D**iff
+## CLI Commands
 
-1. **Snapshot**: Capture system state before operation
-2. **Action**: Execute the operation under investigation
-3. **Diff**: Compare before/after states
-
-This reveals exactly what each operation does, including hidden side effects.
-
-## Commands
-
-| Command | Description |
-|---------|-------------|
-| `blackbox init` | Initialize exploration |
-| `blackbox snapshot capture` | Capture system state |
+| Command | Purpose |
+|---------|---------|
+| `blackbox init` | Create exploration directory structure |
+| `blackbox snapshot capture` | Capture current database state |
 | `blackbox snapshot diff` | Compare two snapshots |
-| `blackbox snapshot list` | List available snapshots |
-| `blackbox reset` | Reset to baseline |
+| `blackbox snapshot list` | List captured snapshots |
+| `blackbox reset` | Restore database to a snapshot |
 | `blackbox status` | Show exploration progress |
-| `blackbox schema` | Extract database schema |
+| `blackbox schema` | Extract and display schema |
+
+## How It Works
+
+### Snapshots
+
+A snapshot serializes the complete database state to JSON. Each table becomes a key, each row a dictionary. Snapshots are checksummed for integrity.
+
+### Diffs
+
+Diff computation uses structural comparison (via `deepdiff`). Changes are categorized: inserts, updates, deletes. Each change includes the full path, old value, new value, and inferred table/column.
+
+### Adapters
+
+Database-specific adapters handle state capture and restoration. SQLite is built-in. PostgreSQL and MySQL require their respective drivers.
+
+### Experiment Log
+
+Every SAD loop execution is logged with:
+- Operation name and variant
+- Input values
+- Snapshot IDs (before/after)
+- Observations
+- Conclusions
+
+Logs are append-only JSONL for searchability.
 
 ## Claude Code Integration
 
-This framework includes Claude Code skills, commands, and agents:
+The framework includes Claude Code components for AI-assisted exploration.
 
-### Commands (User Entry Points)
-- `/blackbox-init` — Initialize exploration
-- `/blackbox-explore` — Master orchestration
-- `/investigate-operation` — Deep operation mapping
-- `/hunt-unknowns` — Find unknown unknowns
-- `/validate` — Run equivalence tests
+### Commands
 
-### Agents (Specialists)
-- `blackbox-orchestrator` — Coordinates exploration
-- `blackbox-schema-analyst` — Schema extraction
-- `blackbox-behavioral-mapper` — SAD loop execution
-- `blackbox-formula-extractor` — Calculation reverse-engineering
+| Command | Purpose |
+|---------|---------|
+| `/blackbox-init` | Initialize with guided setup |
+| `/blackbox-explore` | Orchestrated exploration session |
+| `/blackbox-status` | Progress dashboard |
+| `/schema-extract` | Deep schema analysis |
+| `/investigate-operation` | SAD loop with systematic variation |
+| `/hunt-unknowns` | Find background jobs, triggers, hidden logic |
 
-## Key Concepts
+### Agents
 
-### Operations
-Discrete actions the system can perform (Create Invoice, Apply Payment, etc.)
+| Agent | Specialization |
+|-------|----------------|
+| `blackbox-orchestrator` | Sequences exploration phases |
+| `blackbox-schema-analyst` | Schema extraction, relationship inference |
+| `blackbox-behavioral-mapper` | SAD loop execution |
+| `blackbox-formula-extractor` | Reverse-engineers calculations |
+| `blackbox-unknown-hunter` | Finds undocumented behavior |
+| `blackbox-validator` | Equivalence testing |
 
-### Entities
-Data objects with lifecycle (Invoice, Case, Customer)
+### Skill
 
-### State Machines
-Status transitions for entities (Draft → Posted → Paid)
+The `blackbox` skill provides methodology documentation and templates.
 
-### Formulas
-Calculations performed by the system (tax, totals, fees)
+Components are installed via the deployment package in `claude-deployment/`.
 
-### Unknowns
-Behavior we don't yet understand (background jobs, hidden triggers)
+## Project Structure
 
-## Artifact Types
+```
+blackbox/
+├── core/
+│   ├── config.py      # Configuration management
+│   ├── snapshot.py    # State capture
+│   ├── diff.py        # Change detection
+│   ├── experiment.py  # Experiment logging
+│   └── reset.py       # State restoration
+├── adapters/
+│   ├── base.py        # Abstract adapter interface
+│   └── sqlite.py      # SQLite implementation
+└── cli.py             # Click-based CLI
+```
 
-| Directory | Contains |
-|-----------|----------|
-| `schema/` | Table structures, relationships, constraints |
-| `operations/` | Behavioral specifications per operation |
-| `entities/` | Entity definitions with state machines |
-| `experiments/` | SAD loop execution logs |
-| `unknowns/` | Open questions and investigations |
-| `validation/` | Golden tests and results |
+## Exploration Artifacts
+
+When exploring a target system, artifacts are stored in `blackbox-exploration/`:
+
+```
+blackbox-exploration/
+├── .blackbox/         # Config, session state, coverage
+├── schema/            # Table structures, relationships, triggers
+├── operations/        # Behavioral specifications
+├── experiments/       # SAD loop logs
+├── unknowns/          # Unresolved questions
+└── validation/        # Golden tests, results
+```
 
 ## Configuration
 
-Edit `.blackbox/config.yaml`:
+`.blackbox/config.yaml`:
 
 ```yaml
 version: "1.0"
 
 target:
-  name: "Legacy Accounting System"
+  name: "System Name"
   type: "database-app"
 
 database:
   type: "sqlite"
-  connection: "./legacy.db"
+  connection: "./database.db"
   backup_before_experiment: true
 
 exploration:
@@ -150,22 +180,22 @@ exploration:
   diff_sensitivity: "field"
 ```
 
-## Supported Databases
+## Limitations
 
-- SQLite (built-in)
-- PostgreSQL (with `[postgres]` extra)
-- MySQL (with `[mysql]` extra)
+- No UI automation built-in (database-focused)
+- Snapshot size scales with database size
+- Requires ability to reset sandbox state
+- Does not handle non-deterministic behavior (timestamps, random IDs must be filtered)
 
-## Philosophy
+## Design Constraints
 
-> *There is no alternative system, no vendor path, no fallback. 100 failed attempts followed by success is acceptable. Focus entirely on systematic reverse-engineering that maximizes eventual success probability, not speed to first attempt.*
+The framework assumes:
 
-This framework is designed for the hard case: you **must** replicate the system, and you have unlimited patience but binary success criteria.
+- No alternative exists—migration, vendor replacement, and pivots are not options
+- Iteration is unlimited—100 failed attempts followed by success is acceptable
+- Success is binary—95% functional equivalence is failure
 
-## Documentation
-
-- `claude_reference_guide.md` — Complete framework guide for Claude Code
-- `CLAUDE.md` — Quick reference for development
+These constraints inform every design decision. Speed to first attempt is irrelevant. Eventual success probability is everything.
 
 ## License
 
