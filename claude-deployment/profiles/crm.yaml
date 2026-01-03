@@ -1,0 +1,258 @@
+# CRM (Customer Relationship Management) System Profile
+# For sales, marketing, and customer service systems
+
+profile:
+  name: "CRM System"
+  version: "1.0"
+  description: "Customer relationship and sales management patterns"
+  type: "crm"
+
+vocabulary:
+  entity: "record"
+  operation: "activity"
+  status: "stage"
+
+  primary_entities:
+    - name: "Contact"
+      table_pattern: ["contact*", "person*"]
+      status_column: "status"
+      key_operations: ["create", "update", "merge", "delete"]
+
+    - name: "Account"
+      table_pattern: ["account*", "company*", "organization*"]
+      status_column: "status"
+      key_operations: ["create", "update", "merge", "convert"]
+
+    - name: "Lead"
+      table_pattern: ["lead*"]
+      status_column: "status"
+      key_operations: ["create", "qualify", "convert", "disqualify"]
+
+    - name: "Opportunity"
+      table_pattern: ["opportunity*", "deal*"]
+      status_column: "stage"
+      key_operations: ["create", "update_stage", "win", "lose"]
+
+    - name: "Activity"
+      table_pattern: ["activity*", "task*", "event*", "call*", "email*"]
+      status_column: "status"
+      key_operations: ["create", "complete", "cancel", "reschedule"]
+
+    - name: "Campaign"
+      table_pattern: ["campaign*"]
+      status_column: "status"
+      key_operations: ["create", "launch", "pause", "complete"]
+
+    - name: "Case"
+      table_pattern: ["case*", "ticket*", "support*"]
+      status_column: "status"
+      key_operations: ["create", "assign", "escalate", "resolve", "close"]
+
+operations:
+  crud_patterns:
+    create: ["create", "add", "new", "log"]
+    read: ["get", "find", "search", "view", "lookup"]
+    update: ["update", "edit", "modify"]
+    delete: ["delete", "remove", "archive"]
+
+  categories:
+    - name: "Lead Management"
+      patterns: ["capture", "qualify", "score", "assign", "convert", "nurture"]
+      description: "Lead lifecycle operations"
+
+    - name: "Sales Process"
+      patterns: ["create_opportunity", "advance_stage", "add_product", "quote", "close"]
+      description: "Sales pipeline operations"
+
+    - name: "Activity Tracking"
+      patterns: ["log_call", "log_email", "schedule", "complete_task", "create_event"]
+      description: "Activity and task management"
+
+    - name: "Campaign Management"
+      patterns: ["create_campaign", "add_members", "launch", "track", "measure"]
+      description: "Marketing campaign operations"
+
+    - name: "Customer Service"
+      patterns: ["create_case", "assign", "escalate", "resolve", "close"]
+      description: "Support and service operations"
+
+    - name: "Data Management"
+      patterns: ["merge", "dedupe", "import", "export", "enrich"]
+      description: "Data quality operations"
+
+state_machines:
+  common_patterns:
+    - entity: "Lead"
+      states: ["new", "contacted", "qualified", "converted", "disqualified"]
+      type: "lead_lifecycle"
+      transitions:
+        - from: "new"
+          to: ["contacted", "disqualified"]
+        - from: "contacted"
+          to: ["qualified", "disqualified"]
+        - from: "qualified"
+          to: ["converted", "disqualified"]
+
+    - entity: "Opportunity"
+      states: ["prospecting", "qualification", "needs_analysis", "proposal", "negotiation", "closed_won", "closed_lost"]
+      type: "opportunity_stages"
+      transitions:
+        - from: "prospecting"
+          to: ["qualification", "closed_lost"]
+        - from: "qualification"
+          to: ["needs_analysis", "closed_lost"]
+        - from: "needs_analysis"
+          to: ["proposal", "closed_lost"]
+        - from: "proposal"
+          to: ["negotiation", "closed_lost"]
+        - from: "negotiation"
+          to: ["closed_won", "closed_lost"]
+
+    - entity: "Case"
+      states: ["new", "in_progress", "waiting_on_customer", "escalated", "resolved", "closed"]
+      type: "case_lifecycle"
+
+    - entity: "Campaign"
+      states: ["draft", "scheduled", "active", "paused", "completed", "aborted"]
+      type: "campaign_lifecycle"
+
+invariants:
+  data_quality:
+    - name: "contact_has_account"
+      rule: "Business contacts should be linked to an account"
+      tables: ["contacts"]
+      severity: "medium"
+
+    - name: "no_duplicate_emails"
+      rule: "Email addresses should be unique per entity type"
+      tables: ["contacts", "leads"]
+      severity: "high"
+
+  sales:
+    - name: "opportunity_has_contact"
+      rule: "Opportunities must have at least one contact"
+      tables: ["opportunities", "opportunity_contacts"]
+      severity: "high"
+
+    - name: "valid_probability"
+      rule: "Opportunity probability between 0 and 100"
+      tables: ["opportunities"]
+      severity: "medium"
+
+    - name: "won_has_amount"
+      rule: "Closed Won opportunities must have amount > 0"
+      tables: ["opportunities"]
+      severity: "high"
+
+  activity:
+    - name: "activity_linked"
+      rule: "Activities must be linked to at least one record"
+      tables: ["activities"]
+      severity: "medium"
+
+database:
+  naming:
+    style: "snake_case"
+    prefixes:
+      lookup: ["lkp_", "ref_", "picklist_"]
+      audit: ["audit_", "log_", "history_"]
+      junction: ["contact_", "account_", "rel_"]
+
+  columns:
+    timestamps:
+      created: ["created_at", "created_date"]
+      modified: ["updated_at", "modified_date", "last_modified"]
+      activity: ["last_activity_date", "last_contacted"]
+
+    status:
+      patterns: ["status", "stage", "state", "lead_status"]
+
+    owner:
+      patterns: ["owner_id", "assigned_to", "rep_id", "user_id"]
+
+    source:
+      patterns: ["lead_source", "source", "channel", "campaign_id"]
+
+calculations:
+  common_formulas:
+    - name: "opportunity_value"
+      pattern: "amount * probability / 100"
+
+    - name: "pipeline_value"
+      pattern: "SUM(opportunity_value) WHERE stage NOT IN (closed)"
+
+    - name: "conversion_rate"
+      pattern: "converted_leads / total_leads * 100"
+
+    - name: "win_rate"
+      pattern: "closed_won / (closed_won + closed_lost) * 100"
+
+    - name: "average_deal_size"
+      pattern: "SUM(amount WHERE closed_won) / COUNT(closed_won)"
+
+    - name: "sales_cycle_length"
+      pattern: "AVG(close_date - create_date)"
+
+    - name: "lead_score"
+      pattern: "weighted sum of engagement factors"
+
+  rounding:
+    default_precision: 2
+    method: "ROUND_HALF_UP"
+
+temporal:
+  periods:
+    - type: "sales_quarter"
+      close_operations: ["quarterly_forecast_lock"]
+    - type: "fiscal_year"
+      close_operations: ["annual_quota_rollover"]
+
+  scheduled_jobs:
+    expected:
+      - name: "lead_assignment"
+        frequency: "real_time"
+        description: "Auto-assign new leads"
+
+      - name: "activity_reminders"
+        frequency: "hourly"
+        description: "Send task reminders"
+
+      - name: "lead_scoring"
+        frequency: "daily"
+        description: "Recalculate lead scores"
+
+      - name: "forecast_update"
+        frequency: "weekly"
+        description: "Update sales forecasts"
+
+      - name: "data_enrichment"
+        frequency: "daily"
+        description: "Enrich records with external data"
+
+ui:
+  type: "web"
+  patterns:
+    forms:
+      - type: "lead_capture"
+        fields: ["name", "company", "email", "phone", "source"]
+      - type: "opportunity"
+        fields: ["account", "contacts", "amount", "stage", "close_date", "products"]
+
+    workflows:
+      - type: "lead_to_opportunity"
+        steps: ["qualify", "create_account", "create_opportunity", "assign"]
+      - type: "guided_selling"
+        steps: ["discovery", "solution", "proposal", "close"]
+
+reports:
+  key_reports:
+    - name: "Pipeline Report"
+      reveals: ["Stage calculations", "Probability weighting"]
+    - name: "Lead Conversion"
+      reveals: ["Conversion rules", "Lead scoring"]
+    - name: "Sales Forecast"
+      reveals: ["Forecasting logic", "Roll-up rules"]
+    - name: "Activity Report"
+      reveals: ["Activity types", "Completion rules"]
+    - name: "Campaign ROI"
+      reveals: ["Attribution rules", "ROI calculations"]

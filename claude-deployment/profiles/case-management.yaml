@@ -1,0 +1,246 @@
+# Case Management System Profile
+# For legal, support, HR, or any case-based workflow system
+
+profile:
+  name: "Case Management System"
+  version: "1.0"
+  description: "Case-based workflow and matter management patterns"
+  type: "case-management"
+
+vocabulary:
+  entity: "case"
+  operation: "case action"
+  status: "case status"
+
+  primary_entities:
+    - name: "Case"
+      table_pattern: ["case*", "matter*", "ticket*"]
+      status_column: "status"
+      key_operations: ["open", "assign", "update", "close", "reopen"]
+
+    - name: "Party"
+      table_pattern: ["party*", "contact*", "client*", "participant*"]
+      status_column: "active"
+      key_operations: ["create", "update", "link", "unlink"]
+
+    - name: "Activity"
+      table_pattern: ["activity*", "event*", "action*", "note*"]
+      status_column: "status"
+      key_operations: ["create", "complete", "cancel"]
+
+    - name: "Document"
+      table_pattern: ["document*", "file*", "attachment*"]
+      status_column: "status"
+      key_operations: ["upload", "version", "delete", "archive"]
+
+    - name: "Task"
+      table_pattern: ["task*", "todo*", "assignment*"]
+      status_column: "status"
+      key_operations: ["create", "assign", "complete", "cancel"]
+
+    - name: "Time Entry"
+      table_pattern: ["time*", "timesheet*", "hours*"]
+      status_column: "status"
+      key_operations: ["enter", "submit", "approve", "bill"]
+
+operations:
+  crud_patterns:
+    create: ["create", "open", "new", "add", "intake"]
+    read: ["get", "find", "search", "list", "view"]
+    update: ["update", "edit", "modify", "note"]
+    delete: ["delete", "close", "archive", "remove"]
+
+  categories:
+    - name: "Case Lifecycle"
+      patterns: ["open", "close", "reopen", "merge", "split"]
+      description: "Operations affecting case state"
+
+    - name: "Assignment"
+      patterns: ["assign", "reassign", "transfer", "escalate"]
+      description: "Ownership and responsibility changes"
+
+    - name: "Workflow"
+      patterns: ["approve", "reject", "review", "submit", "return"]
+      description: "Approval and review workflows"
+
+    - name: "Communication"
+      patterns: ["send", "email", "notify", "alert", "remind"]
+      description: "Outbound communications"
+
+    - name: "Time Tracking"
+      patterns: ["enter_time", "submit_time", "approve_time", "bill_time"]
+      description: "Time and billing operations"
+
+    - name: "Document Management"
+      patterns: ["upload", "download", "version", "checkout", "checkin"]
+      description: "Document handling"
+
+state_machines:
+  common_patterns:
+    - entity: "Case"
+      states: ["intake", "open", "pending", "in_progress", "on_hold", "resolved", "closed"]
+      type: "case_lifecycle"
+      transitions:
+        - from: "intake"
+          to: ["open", "closed"]
+        - from: "open"
+          to: ["in_progress", "pending", "on_hold", "closed"]
+        - from: "in_progress"
+          to: ["pending", "on_hold", "resolved"]
+        - from: "pending"
+          to: ["in_progress", "on_hold", "resolved"]
+        - from: "on_hold"
+          to: ["in_progress", "pending", "closed"]
+        - from: "resolved"
+          to: ["closed", "in_progress"]
+        - from: "closed"
+          to: ["open"]  # reopen
+
+    - entity: "Task"
+      states: ["pending", "in_progress", "completed", "cancelled"]
+      type: "task_lifecycle"
+
+    - entity: "Document"
+      states: ["draft", "pending_review", "approved", "archived"]
+      type: "document_lifecycle"
+
+    - entity: "Time Entry"
+      states: ["draft", "submitted", "approved", "billed"]
+      type: "time_lifecycle"
+
+invariants:
+  case_integrity:
+    - name: "case_has_owner"
+      rule: "Every open case must have an assigned owner"
+      tables: ["cases"]
+      severity: "high"
+
+    - name: "case_timeline"
+      rule: "Close date >= Open date"
+      tables: ["cases"]
+      severity: "critical"
+
+    - name: "valid_status_transition"
+      rule: "Status changes follow defined state machine"
+      tables: ["cases", "case_history"]
+      severity: "high"
+
+  party_integrity:
+    - name: "case_has_primary_party"
+      rule: "Every case must have at least one primary party"
+      tables: ["case_parties"]
+      severity: "high"
+
+    - name: "party_role_valid"
+      rule: "Party roles must be from valid role list"
+      tables: ["case_parties"]
+      severity: "medium"
+
+  time_tracking:
+    - name: "time_not_future"
+      rule: "Time entries cannot be for future dates"
+      tables: ["time_entries"]
+      severity: "medium"
+
+    - name: "time_within_limits"
+      rule: "Daily time entries <= 24 hours per user"
+      tables: ["time_entries"]
+      severity: "high"
+
+database:
+  naming:
+    style: "snake_case"
+    prefixes:
+      lookup: ["lkp_", "ref_", "code_"]
+      audit: ["audit_", "log_", "hist_"]
+      junction: ["case_", "party_", "link_"]
+
+  columns:
+    timestamps:
+      created: ["created_at", "opened_date", "intake_date"]
+      modified: ["updated_at", "modified_at", "last_activity"]
+      closed: ["closed_date", "resolved_date", "completion_date"]
+
+    status:
+      patterns: ["status", "state", "case_status", "stage"]
+
+    assignment:
+      patterns: ["assigned_to", "owner", "responsible", "handler"]
+
+    priority:
+      patterns: ["priority", "urgency", "severity", "importance"]
+
+calculations:
+  common_formulas:
+    - name: "case_age"
+      pattern: "DATEDIFF(current_date, open_date)"
+
+    - name: "sla_remaining"
+      pattern: "sla_due_date - current_date"
+
+    - name: "total_time"
+      pattern: "SUM(time_entries.hours) WHERE case_id = X"
+
+    - name: "billable_time"
+      pattern: "SUM(time_entries.hours) WHERE billable = true"
+
+    - name: "case_value"
+      pattern: "SUM(billable_time * billing_rate)"
+
+  rounding:
+    default_precision: 2
+    method: "ROUND_HALF_UP"
+    time_precision: 0.25  # Quarter hour increments
+
+temporal:
+  periods:
+    - type: "billing_period"
+      close_operations: ["close_billing_period", "generate_bills"]
+
+  scheduled_jobs:
+    expected:
+      - name: "sla_check"
+        frequency: "hourly"
+        description: "Check for SLA violations"
+
+      - name: "reminder_notifications"
+        frequency: "daily"
+        description: "Send task reminders"
+
+      - name: "case_aging"
+        frequency: "daily"
+        description: "Update case age metrics"
+
+      - name: "billing_generation"
+        frequency: "monthly"
+        description: "Generate monthly bills"
+
+ui:
+  type: "web"
+  patterns:
+    forms:
+      - type: "case_intake"
+        fields: ["party_info", "case_type", "description", "priority"]
+      - type: "time_entry"
+        fields: ["date", "hours", "description", "billable"]
+      - type: "activity_log"
+        fields: ["activity_type", "description", "attachments"]
+
+    workflows:
+      - type: "case_assignment"
+        steps: ["review", "assign", "accept"]
+      - type: "document_approval"
+        steps: ["submit", "review", "approve/reject"]
+
+reports:
+  key_reports:
+    - name: "Case Summary"
+      reveals: ["Status counts", "Age distribution"]
+    - name: "Caseload by User"
+      reveals: ["Assignment logic", "Capacity rules"]
+    - name: "Time Summary"
+      reveals: ["Time calculations", "Billing rates"]
+    - name: "SLA Report"
+      reveals: ["SLA rules", "Calculation logic"]
+    - name: "Activity Log"
+      reveals: ["Event types", "Audit trail"]

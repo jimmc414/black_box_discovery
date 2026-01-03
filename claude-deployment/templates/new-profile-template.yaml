@@ -1,0 +1,136 @@
+# New Profile Template
+# Copy this file to profiles/your-domain.yaml and customize
+
+profile:
+  name: "Your Domain Name"
+  version: "1.0"
+  description: "Description of this type of system"
+  type: "your-domain"
+
+# Domain vocabulary
+vocabulary:
+  # What do you call the main data objects?
+  entity: "record"
+
+  # What do you call actions/operations?
+  operation: "action"
+
+  # What do you call status fields?
+  status: "status"
+
+  # List main entities to look for
+  primary_entities:
+    - name: "Entity1"
+      table_pattern: "entity1*"  # Glob pattern for tables
+      status_column: "status"    # Column name for status
+      key_operations:            # Main operations on this entity
+        - "create"
+        - "update"
+        - "delete"
+
+    # Add more entities...
+
+# Operation patterns
+operations:
+  # Standard CRUD variations
+  crud_patterns:
+    create: ["create", "insert", "add", "new"]
+    read: ["get", "find", "search", "list"]
+    update: ["update", "edit", "modify"]
+    delete: ["delete", "remove", "archive"]
+
+  # Domain-specific operation categories
+  categories:
+    - name: "Category Name"
+      patterns: ["verb1", "verb2", "verb3"]
+      description: "What these operations do"
+
+    # Add more categories...
+
+# State machine patterns
+state_machines:
+  common_patterns:
+    - entity: "Entity1"
+      states: ["state1", "state2", "state3"]
+      type: "entity1_lifecycle"
+      transitions:
+        - from: "state1"
+          to: ["state2"]
+        - from: "state2"
+          to: ["state3"]
+
+    # Add more state machines...
+
+# Business rules (invariants)
+invariants:
+  # Group by category
+  data_integrity:
+    - name: "rule_name"
+      rule: "Human-readable description of the rule"
+      tables: ["affected_table"]
+      severity: "critical"  # critical | high | medium | low
+
+  # Add more invariant categories...
+
+# Database patterns
+database:
+  naming:
+    style: "snake_case"  # snake_case | camelCase | PascalCase
+    prefixes:
+      lookup: ["lkp_", "ref_"]
+      audit: ["audit_", "log_"]
+      junction: ["link_", "xref_"]
+
+  columns:
+    timestamps:
+      created: ["created_at"]
+      modified: ["updated_at"]
+
+    status:
+      patterns: ["status", "state"]
+
+# Calculation patterns
+calculations:
+  common_formulas:
+    - name: "formula_name"
+      pattern: "description or pseudo-code"
+      precision: 2
+
+  rounding:
+    default_precision: 2
+    method: "ROUND_HALF_UP"
+
+# Time-based patterns
+temporal:
+  periods:
+    - type: "period_type"
+      close_operations: ["close_period"]
+
+  scheduled_jobs:
+    expected:
+      - name: "job_name"
+        frequency: "daily"
+        description: "What this job does"
+
+# UI patterns (if applicable)
+ui:
+  type: "web"  # web | desktop | api-only
+  patterns:
+    forms:
+      - type: "form_type"
+        fields: ["field1", "field2"]
+
+# Reports to analyze
+reports:
+  key_reports:
+    - name: "Report Name"
+      reveals: ["What business logic this exposes"]
+
+# Customization notes
+notes: |
+  Add any domain-specific notes here.
+
+  Things to remember:
+  - Domain-specific terminology
+  - Common edge cases
+  - Known complexities

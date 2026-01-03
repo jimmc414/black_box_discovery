@@ -1,0 +1,238 @@
+# Accounting/Financial System Profile
+# For GL, AP, AR, billing, and financial management systems
+
+profile:
+  name: "Accounting System"
+  version: "1.0"
+  description: "Financial and accounting system patterns"
+  type: "accounting"
+
+vocabulary:
+  entity: "transaction"
+  operation: "posting"
+  status: "status"
+
+  primary_entities:
+    - name: "Account"
+      table_pattern: "account*"
+      status_column: "active"
+      key_operations: ["create", "update", "close"]
+
+    - name: "Journal Entry"
+      table_pattern: ["journal*", "gl_*"]
+      status_column: "status"
+      key_operations: ["create", "post", "reverse"]
+
+    - name: "Invoice"
+      table_pattern: "invoice*"
+      status_column: "status"
+      key_operations: ["create", "post", "void", "pay"]
+
+    - name: "Payment"
+      table_pattern: "payment*"
+      status_column: "status"
+      key_operations: ["create", "apply", "void", "refund"]
+
+    - name: "Vendor"
+      table_pattern: ["vendor*", "supplier*"]
+      status_column: "active"
+      key_operations: ["create", "update", "deactivate"]
+
+    - name: "Customer"
+      table_pattern: ["customer*", "client*"]
+      status_column: "active"
+      key_operations: ["create", "update", "deactivate"]
+
+operations:
+  crud_patterns:
+    create: ["create", "insert", "add", "new", "enter"]
+    read: ["get", "find", "search", "list", "inquiry"]
+    update: ["update", "edit", "modify", "change"]
+    delete: ["delete", "remove", "void", "cancel"]
+
+  categories:
+    - name: "Financial Posting"
+      patterns: ["post", "unpost", "reverse", "adjust"]
+      description: "Operations that affect the general ledger"
+
+    - name: "Payment Processing"
+      patterns: ["pay", "apply", "allocate", "refund", "write_off"]
+      description: "Operations related to money movement"
+
+    - name: "Billing"
+      patterns: ["invoice", "bill", "charge", "credit"]
+      description: "Operations creating charges"
+
+    - name: "Period Management"
+      patterns: ["close", "open", "lock", "unlock", "rollover"]
+      description: "Fiscal period operations"
+
+    - name: "Reconciliation"
+      patterns: ["reconcile", "match", "clear", "balance"]
+      description: "Account balancing operations"
+
+state_machines:
+  common_patterns:
+    - entity: "Invoice"
+      states: ["draft", "pending", "posted", "partial", "paid", "void"]
+      type: "invoice_lifecycle"
+      transitions:
+        - from: "draft"
+          to: ["pending", "void"]
+        - from: "pending"
+          to: ["posted", "void"]
+        - from: "posted"
+          to: ["partial", "paid", "void"]
+        - from: "partial"
+          to: ["paid", "void"]
+
+    - entity: "Payment"
+      states: ["pending", "applied", "cleared", "void"]
+      type: "payment_lifecycle"
+
+    - entity: "Journal Entry"
+      states: ["draft", "posted", "reversed"]
+      type: "journal_lifecycle"
+
+    - entity: "Period"
+      states: ["open", "soft_close", "hard_close"]
+      type: "period_lifecycle"
+
+    - entity: "Account"
+      states: ["active", "inactive", "closed"]
+      type: "account_lifecycle"
+
+invariants:
+  financial:
+    - name: "balanced_entries"
+      rule: "SUM(debits) = SUM(credits) for every transaction"
+      tables: ["journal_lines", "gl_detail"]
+      severity: "critical"
+
+    - name: "non_negative_ar"
+      rule: "Customer balance >= 0 (unless credit balance allowed)"
+      tables: ["ar_balance", "customer_balance"]
+      severity: "high"
+
+    - name: "period_integrity"
+      rule: "No postings to closed periods"
+      tables: ["journal_header", "transactions"]
+      severity: "critical"
+
+    - name: "audit_trail"
+      rule: "Posted transactions cannot be modified, only reversed"
+      tables: ["journal_*", "gl_*"]
+      severity: "critical"
+
+  referential:
+    - name: "valid_accounts"
+      rule: "All account references exist in chart of accounts"
+
+    - name: "valid_periods"
+      rule: "All period references exist and are valid"
+
+database:
+  naming:
+    style: "snake_case"
+    prefixes:
+      lookup: ["lkp_", "ref_", "code_"]
+      audit: ["audit_", "log_", "hist_"]
+      junction: ["xref_", "link_"]
+      financial: ["gl_", "ar_", "ap_", "fa_"]
+
+  columns:
+    timestamps:
+      created: ["created_at", "date_created", "entry_date"]
+      modified: ["updated_at", "modified_at", "last_modified"]
+      posted: ["posted_date", "post_date", "posting_date"]
+
+    status:
+      patterns: ["status", "state", "posted", "is_active"]
+
+    amounts:
+      patterns: ["amount", "debit", "credit", "balance", "total"]
+
+    references:
+      patterns: ["*_id", "*_code", "*_number", "reference"]
+
+calculations:
+  common_formulas:
+    - name: "invoice_total"
+      pattern: "SUM(line_amounts) + tax - discount"
+      precision: 2
+
+    - name: "tax_amount"
+      pattern: "taxable_amount * tax_rate"
+      precision: 2
+
+    - name: "account_balance"
+      pattern: "SUM(debits) - SUM(credits)"
+      precision: 2
+
+    - name: "aging_bucket"
+      pattern: "DATEDIFF(current_date, due_date)"
+
+    - name: "payment_allocation"
+      pattern: "MIN(payment_remaining, invoice_balance)"
+      precision: 2
+
+  rounding:
+    default_precision: 2
+    method: "ROUND_HALF_UP"
+    apply_at: "line_level"  # line_level | total_level
+
+temporal:
+  periods:
+    - type: "fiscal_month"
+      close_operations: ["close_period", "soft_close"]
+      reopen_operations: ["reopen_period"]
+
+    - type: "fiscal_year"
+      close_operations: ["year_end_close", "close_year"]
+      special: ["retained_earnings_rollover"]
+
+  scheduled_jobs:
+    expected:
+      - name: "daily_accruals"
+        frequency: "daily"
+        time: "00:00"
+        tables: ["accrual_entries"]
+
+      - name: "interest_calculation"
+        frequency: "daily"
+        time: "01:00"
+        tables: ["interest_*"]
+
+      - name: "aging_update"
+        frequency: "daily"
+        tables: ["ar_aging", "ap_aging"]
+
+      - name: "month_end_close"
+        frequency: "monthly"
+        time: "end_of_month"
+
+ui:
+  type: "web"
+  patterns:
+    forms:
+      - type: "journal_entry"
+        fields: ["header", "lines_grid", "totals", "attachments"]
+      - type: "invoice"
+        fields: ["customer", "lines", "totals", "payment_terms"]
+
+    workflows:
+      - type: "approval"
+        steps: ["submit", "review", "approve/reject"]
+
+reports:
+  key_reports:
+    - name: "Trial Balance"
+      reveals: ["Account balances", "Period totals"]
+    - name: "GL Detail"
+      reveals: ["Transaction details", "Account activity"]
+    - name: "AR Aging"
+      reveals: ["Aging calculation", "Due date logic"]
+    - name: "AP Aging"
+      reveals: ["Payment terms", "Discount calculations"]
+    - name: "Bank Reconciliation"
+      reveals: ["Cleared items", "Outstanding checks"]

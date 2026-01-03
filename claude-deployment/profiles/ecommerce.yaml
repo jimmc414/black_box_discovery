@@ -1,0 +1,247 @@
+# E-Commerce System Profile
+# For online retail, order management, and inventory systems
+
+profile:
+  name: "E-Commerce System"
+  version: "1.0"
+  description: "Online retail and order management patterns"
+  type: "ecommerce"
+
+vocabulary:
+  entity: "order"
+  operation: "transaction"
+  status: "order status"
+
+  primary_entities:
+    - name: "Product"
+      table_pattern: ["product*", "item*", "sku*"]
+      status_column: "active"
+      key_operations: ["create", "update", "discontinue", "price_change"]
+
+    - name: "Order"
+      table_pattern: ["order*", "sales_order*"]
+      status_column: "status"
+      key_operations: ["create", "confirm", "ship", "complete", "cancel", "return"]
+
+    - name: "Customer"
+      table_pattern: ["customer*", "user*", "account*"]
+      status_column: "active"
+      key_operations: ["register", "update", "deactivate"]
+
+    - name: "Cart"
+      table_pattern: ["cart*", "basket*"]
+      status_column: "status"
+      key_operations: ["add_item", "remove_item", "update_quantity", "checkout"]
+
+    - name: "Inventory"
+      table_pattern: ["inventory*", "stock*", "warehouse*"]
+      status_column: null
+      key_operations: ["receive", "ship", "adjust", "transfer", "count"]
+
+    - name: "Payment"
+      table_pattern: ["payment*", "transaction*"]
+      status_column: "status"
+      key_operations: ["authorize", "capture", "refund", "void"]
+
+    - name: "Shipment"
+      table_pattern: ["shipment*", "shipping*", "fulfillment*"]
+      status_column: "status"
+      key_operations: ["create", "ship", "deliver", "return"]
+
+operations:
+  crud_patterns:
+    create: ["create", "add", "new", "place"]
+    read: ["get", "find", "search", "browse", "view"]
+    update: ["update", "edit", "modify"]
+    delete: ["delete", "remove", "cancel"]
+
+  categories:
+    - name: "Order Management"
+      patterns: ["place_order", "confirm", "ship", "deliver", "cancel", "return"]
+      description: "Order lifecycle operations"
+
+    - name: "Cart Operations"
+      patterns: ["add_to_cart", "remove_from_cart", "update_cart", "checkout"]
+      description: "Shopping cart management"
+
+    - name: "Payment Processing"
+      patterns: ["authorize", "capture", "charge", "refund", "void"]
+      description: "Payment gateway operations"
+
+    - name: "Inventory Management"
+      patterns: ["receive", "ship", "adjust", "transfer", "reserve", "release"]
+      description: "Stock management operations"
+
+    - name: "Pricing"
+      patterns: ["apply_discount", "calculate_tax", "apply_coupon", "price_override"]
+      description: "Price calculation operations"
+
+    - name: "Fulfillment"
+      patterns: ["pick", "pack", "ship", "track", "deliver"]
+      description: "Order fulfillment operations"
+
+state_machines:
+  common_patterns:
+    - entity: "Order"
+      states: ["pending", "confirmed", "processing", "shipped", "delivered", "completed", "cancelled", "returned"]
+      type: "order_lifecycle"
+      transitions:
+        - from: "pending"
+          to: ["confirmed", "cancelled"]
+        - from: "confirmed"
+          to: ["processing", "cancelled"]
+        - from: "processing"
+          to: ["shipped", "cancelled"]
+        - from: "shipped"
+          to: ["delivered", "returned"]
+        - from: "delivered"
+          to: ["completed", "returned"]
+
+    - entity: "Payment"
+      states: ["pending", "authorized", "captured", "refunded", "void", "failed"]
+      type: "payment_lifecycle"
+
+    - entity: "Shipment"
+      states: ["pending", "picked", "packed", "shipped", "in_transit", "delivered", "returned"]
+      type: "shipment_lifecycle"
+
+    - entity: "Return"
+      states: ["requested", "approved", "received", "inspected", "refunded", "rejected"]
+      type: "return_lifecycle"
+
+invariants:
+  inventory:
+    - name: "non_negative_stock"
+      rule: "Available quantity >= 0"
+      tables: ["inventory", "stock"]
+      severity: "critical"
+
+    - name: "reserved_not_exceed_available"
+      rule: "Reserved quantity <= Available quantity"
+      tables: ["inventory"]
+      severity: "high"
+
+  order:
+    - name: "order_total_matches_lines"
+      rule: "Order total = SUM(line totals) + shipping + tax - discount"
+      tables: ["orders", "order_lines"]
+      severity: "critical"
+
+    - name: "valid_order_state"
+      rule: "Shipped orders must have shipment record"
+      tables: ["orders", "shipments"]
+      severity: "high"
+
+  payment:
+    - name: "payment_matches_order"
+      rule: "Payment amount = Order total (or partial for split payments)"
+      tables: ["payments", "orders"]
+      severity: "critical"
+
+    - name: "refund_not_exceed_payment"
+      rule: "Refund amount <= Original payment"
+      tables: ["refunds", "payments"]
+      severity: "critical"
+
+database:
+  naming:
+    style: "snake_case"
+    prefixes:
+      lookup: ["lkp_", "ref_"]
+      audit: ["audit_", "log_"]
+      junction: ["order_", "cart_", "product_"]
+
+  columns:
+    timestamps:
+      created: ["created_at", "order_date", "placed_at"]
+      modified: ["updated_at", "modified_at"]
+      shipped: ["shipped_at", "ship_date"]
+      delivered: ["delivered_at", "delivery_date"]
+
+    status:
+      patterns: ["status", "order_status", "state"]
+
+    amounts:
+      patterns: ["price", "amount", "total", "subtotal", "tax", "discount"]
+
+    quantities:
+      patterns: ["quantity", "qty", "count", "available", "reserved"]
+
+calculations:
+  common_formulas:
+    - name: "line_total"
+      pattern: "quantity * unit_price"
+
+    - name: "subtotal"
+      pattern: "SUM(line_totals)"
+
+    - name: "discount_amount"
+      pattern: "subtotal * discount_percent OR fixed_discount"
+
+    - name: "tax_amount"
+      pattern: "(subtotal - discount) * tax_rate"
+
+    - name: "shipping_cost"
+      pattern: "based on weight, zone, or flat rate"
+
+    - name: "order_total"
+      pattern: "subtotal - discount + tax + shipping"
+
+    - name: "available_quantity"
+      pattern: "on_hand - reserved - backordered"
+
+  rounding:
+    default_precision: 2
+    method: "ROUND_HALF_UP"
+    apply_at: "line_level"
+
+temporal:
+  periods:
+    - type: "sales_day"
+      close_operations: ["end_of_day_settlement"]
+    - type: "sales_month"
+      close_operations: ["monthly_reporting"]
+
+  scheduled_jobs:
+    expected:
+      - name: "abandoned_cart_reminder"
+        frequency: "hourly"
+        description: "Send reminders for abandoned carts"
+
+      - name: "inventory_sync"
+        frequency: "every_15_min"
+        description: "Sync inventory with warehouse"
+
+      - name: "price_updates"
+        frequency: "daily"
+        description: "Apply scheduled price changes"
+
+      - name: "order_status_update"
+        frequency: "every_30_min"
+        description: "Update order status from carrier"
+
+ui:
+  type: "web"
+  patterns:
+    forms:
+      - type: "checkout"
+        fields: ["shipping_address", "billing_address", "payment", "review"]
+      - type: "product_admin"
+        fields: ["basic_info", "pricing", "inventory", "images"]
+
+    workflows:
+      - type: "checkout_flow"
+        steps: ["cart", "shipping", "payment", "review", "confirm"]
+      - type: "return_flow"
+        steps: ["request", "approval", "shipping", "refund"]
+
+reports:
+  key_reports:
+    - name: "Sales Report"
+      reveals: ["Revenue calculations", "Tax logic"]
+    - name: "Inventory Report"
+      reveals: ["Stock calculations", "Reorder logic"]
+    - name: "Order Fulfillment"
+      reveals: ["Shipping rules", "Status transitions"]
+    - name: "Returns Report"
+      reveals: ["Return policies", "Refund calculations"]

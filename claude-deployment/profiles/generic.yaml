@@ -1,0 +1,136 @@
+# Generic Black Box System Profile
+# Use as a starting template for any system type
+
+profile:
+  name: "Generic System"
+  version: "1.0"
+  description: "Blank template - customize for your specific system"
+  type: "generic"
+
+# Domain vocabulary - map to your system's terminology
+vocabulary:
+  # Generic terms (customize these)
+  entity: "record"
+  operation: "action"
+  status: "status"
+
+  # Primary entities to discover and track
+  # Add your main data objects here
+  primary_entities: []
+  # Example:
+  # - name: "Customer"
+  #   table_pattern: "customer*"
+  #   status_column: "status"
+  #   key_operations: ["create", "update", "delete"]
+
+# Operation patterns to look for
+operations:
+  # Standard CRUD patterns
+  crud_patterns:
+    create: ["create", "insert", "add", "new"]
+    read: ["get", "find", "search", "list", "fetch"]
+    update: ["update", "edit", "modify", "change"]
+    delete: ["delete", "remove", "archive"]
+
+  # Domain-specific operation categories
+  # Add categories relevant to your system
+  categories: []
+  # Example:
+  # - name: "Workflow"
+  #   patterns: ["approve", "reject", "submit", "review"]
+
+# State machine patterns
+state_machines:
+  # Common state patterns to look for
+  common_patterns:
+    - states: ["active", "inactive"]
+      type: "activation_status"
+    - states: ["draft", "final"]
+      type: "document_status"
+
+  # Add domain-specific state machines
+  domain_patterns: []
+
+# Invariants (rules that should always hold)
+invariants:
+  # Referential integrity
+  referential:
+    - name: "valid_foreign_keys"
+      rule: "All FK references must exist in parent table"
+
+  # Add domain-specific invariants
+  domain: []
+  # Example:
+  # - name: "non_negative_quantity"
+  #   rule: "quantity >= 0"
+  #   tables: ["inventory", "order_lines"]
+
+# Database configuration
+database:
+  naming:
+    style: "snake_case"  # snake_case | camelCase | PascalCase
+    prefixes:
+      lookup: ["lkp_", "ref_", "code_"]
+      audit: ["audit_", "log_", "hist_"]
+      junction: ["xref_", "link_", "map_"]
+
+  columns:
+    # Timestamp column patterns
+    timestamps:
+      created: ["created_at", "date_created", "create_date", "created"]
+      modified: ["updated_at", "modified_at", "last_modified", "modified"]
+
+    # Status column patterns
+    status:
+      patterns: ["status", "state", "is_active", "active", "enabled"]
+
+    # Soft delete patterns
+    soft_delete:
+      patterns: ["deleted", "is_deleted", "deleted_at", "removed"]
+
+# Calculation patterns
+calculations:
+  # Common formulas (add yours)
+  common_formulas: []
+  # Example:
+  # - name: "total"
+  #   pattern: "quantity * price"
+
+  # Rounding configuration
+  rounding:
+    default_precision: 2
+    method: "ROUND_HALF_UP"  # ROUND_HALF_UP | ROUND_HALF_EVEN | TRUNCATE
+
+# Temporal patterns
+temporal:
+  # Period types
+  periods: []
+  # Example:
+  # - type: "monthly"
+  #   close_operations: ["close_month"]
+
+  # Expected scheduled jobs
+  scheduled_jobs:
+    expected: []
+    # Example:
+    # - name: "nightly_batch"
+    #   frequency: "daily"
+    #   time: "00:00"
+
+# UI patterns (if applicable)
+ui:
+  type: "unknown"  # web | desktop | api-only | unknown
+  patterns:
+    forms: []
+    workflows: []
+
+# Notes for customization
+notes: |
+  To customize this profile:
+  1. Update profile.name and description
+  2. Add primary_entities for main data objects
+  3. Define domain-specific operations.categories
+  4. Add expected state_machines.domain_patterns
+  5. Define critical invariants.domain rules
+  6. Configure database.naming for your conventions
+  7. Document known calculations.common_formulas
